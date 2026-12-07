@@ -1,4 +1,4 @@
-const editor = document.getElementById('editor');
+﻿const editor = document.getElementById('editor');
 const roomChip = document.getElementById('room-chip');
 const charCountEl = document.getElementById('char-count');
 const copyBtn = document.getElementById('copy-link');
@@ -13,16 +13,18 @@ if (!roomId) {
   window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
 }
 
-roomChip.textContent = `Room · ${roomId}`;
+roomChip.textContent = `Room: ${roomId}`;
 
 const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-const wsUrl = `${wsProtocol}//${window.location.host}/?room=${encodeURIComponent(roomId)}`;
-const socket = new WebSocket(wsUrl);
+const wsUrl = `${wsProtocol}//${window.location.host}/ws?room=${encodeURIComponent(roomId)}`;
 
+let socket = null;
 let isSynced = false;
 let isApplyingRemote = false;
 let debounceTimer = null;
 let snackbarTimer = null;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
 
 function updateCharCount() {
   const len = editor.value.length;
@@ -53,7 +55,7 @@ function applyRemoteContent(nextContent) {
 }
 
 async function sendAsyncEdit(content) {
-  if (socket.readyState !== WebSocket.OPEN || !isSynced) return;
+  if (!socket || socket.readyState !== WebSocket.OPEN || !isSynced) return;
 
   socket.send(JSON.stringify({
     type: 'async-edit',
@@ -61,20 +63,52 @@ async function sendAsyncEdit(content) {
   }));
 }
 
-socket.addEventListener('close', () => {
-  isSynced = false;
-});
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 10000);
+  reconnectAttempts += 1;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect();
+  }, delay);
+}
 
-socket.addEventListener('message', (event) => {
-  const msg = JSON.parse(event.data);
-
-  if (msg.type === 'sync' && typeof msg.content === 'string') {
-    applyRemoteContent(msg.content);
-    isSynced = true;
-  } else if (msg.type === 'async-edit' && typeof msg.content === 'string') {
-    applyRemoteContent(msg.content);
+function connect() {
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+    return;
   }
-});
+
+  socket = new WebSocket(wsUrl);
+
+  socket.addEventListener('open', () => {
+    reconnectAttempts = 0;
+  });
+
+  socket.addEventListener('message', (event) => {
+    let msg;
+    try {
+      msg = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+
+    if (msg.type === 'sync' && typeof msg.content === 'string') {
+      applyRemoteContent(msg.content);
+      isSynced = true;
+    } else if (msg.type === 'async-edit' && typeof msg.content === 'string') {
+      applyRemoteContent(msg.content);
+    }
+  });
+
+  socket.addEventListener('close', () => {
+    isSynced = false;
+    scheduleReconnect();
+  });
+
+  socket.addEventListener('error', () => {
+    // The close event will fire after this and handle reconnect.
+  });
+}
 
 editor.addEventListener('input', () => {
   updateCharCount();
@@ -103,7 +137,7 @@ copyBtn.addEventListener('click', async () => {
   if (navigator.share) {
     try {
       await navigator.share({
-        title: `CodeSync · Room ${roomId}`,
+        title: `CodeSync - Room ${roomId}`,
         url: shareUrl,
       });
       return;
@@ -118,3 +152,6 @@ copyBtn.addEventListener('click', async () => {
     showSnackbar('Unable to copy link');
   }
 });
+
+updateCharCount();
+connect();
