@@ -1,14 +1,29 @@
-{
+﻿{
   "name": "coderepos",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Real-time collaborative code editor synced with Cloudflare Workers Durable Objects and WebSockets.",
+  "main": "src/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "deploy": "wrangler deploy",
     "preview": "wrangler dev"
   },
-  "keywords": [],
+  "keywords": [
+    "cloudflare-workers",
+    "durable-objects",
+    "websocket",
+    "collaborative-editor",
+    "real-time",
+    "codesync"
+  ],
+  "homepage": "https://coderepos.ayushrepos.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ayushrepos/codesync.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ayushrepos/codesync/issues"
+  },
   "type": "commonjs",
   "dependencies": {
     "express": "^5.3.0",
